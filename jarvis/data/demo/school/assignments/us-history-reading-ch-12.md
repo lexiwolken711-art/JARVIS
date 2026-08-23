@@ -4,6 +4,6 @@ title: US History — Reading Ch. 12
 tags: history
 class: [[US History]]
 due: 2026-01-09
-status: done
+status: not_started
 ---
-Due 2026-01-09 for [[US History]]. Status: done.
+Due 2026-01-09 for [[US History]]. Status: not started.

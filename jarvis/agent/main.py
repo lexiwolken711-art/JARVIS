@@ -13,13 +13,17 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import data
+import tools
 import vault
 
 AGENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = AGENT_DIR.parent
 UI_DIR = REPO_ROOT / "ui"
 
+MODEL_AVAILABLE = False  # no LLM wired up yet — see prompt.md / README
+
 _vault_cache = None
+_history = []  # last HISTORY_LIMIT turns: {role, text, tool, spoken, card}
 
 
 def get_vault():
@@ -99,6 +103,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "nodes": len(v.nodes), "edges": len(v.edges)})
             return
 
+        if route == "/api/status":
+            self._send_json({"model_available": MODEL_AVAILABLE, "demo": data.is_demo()})
+            return
+
         # static files
         rel = route.lstrip("/") or "index.html"
         # prevent path traversal outside ui/
@@ -107,6 +115,39 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": "forbidden"}, 403)
             return
         self._send_file(candidate)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        route = parsed.path
+
+        if route == "/api/ask":
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                self._send_json({"error": "bad json"}, 400)
+                return
+            message = (payload.get("message") or "").strip()
+            if not message:
+                self._send_json({"error": "empty message"}, 400)
+                return
+
+            v = get_vault()
+            global _history
+            _history.append({"role": "user", "text": message})
+
+            result = tools.handle_message(message, v, _history, data.today())
+
+            _history.append({"role": "assistant", "text": result["spoken"],
+                              "tool": result["tool"], "spoken": result["spoken"],
+                              "card": result["card"]})
+            if len(_history) > tools.HISTORY_LIMIT * 2:
+                _history = _history[-tools.HISTORY_LIMIT * 2:]
+
+            self._send_json({**result, "model_available": MODEL_AVAILABLE})
+            return
+
+        self._send_json({"error": "not found"}, 404)
 
 
 def main():

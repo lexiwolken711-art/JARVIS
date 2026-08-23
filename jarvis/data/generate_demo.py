@@ -8,14 +8,17 @@ Safe to re-run — it wipes and rebuilds data/demo/ only.
 import random
 import re
 import shutil
-from datetime import date, timedelta
+import sys
+from datetime import timedelta
 from pathlib import Path
 
 SEED = 42
-DEMO_TODAY = date(2026, 1, 12)  # fixed "today" for the fixtures — a Monday
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "demo"
+
+sys.path.insert(0, str(HERE.parent / "agent"))
+from data import DEMO_TODAY  # single source of truth, shared with tools.py
 
 rng = random.Random(SEED)
 
@@ -105,7 +108,7 @@ ASSIGNMENTS = [
     ("Biology — Reading: Photosynthesis", "Biology", -1, "done", "science"),
     ("English 9 — Essay Draft: To Kill a Mockingbird", "English 9", 5, "in_progress", "english, essay"),
     ("English 9 — Vocab Quiz Prep", "English 9", 0, "not_started", "english"),
-    ("US History — Reading Ch. 12", "US History", -3, "done", "history"),
+    ("US History — Reading Ch. 12", "US History", -3, "not_started", "history"),
     ("US History — Primary Source Analysis", "US History", 7, "not_started", "history"),
     ("Spanish I — Verb Conjugation Packet", "Spanish I", -5, "done", "spanish"),
     ("Spanish I — Oral Presentation", "Spanish I", 12, "not_started", "spanish"),

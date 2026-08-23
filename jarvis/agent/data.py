@@ -5,11 +5,17 @@ JARVIS_DEMO or JARVIS_REAL_DIR directly. Demo is the default: you have to
 opt in to pointing JARVIS at your real folders.
 """
 import os
+from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 DEMO_DIR = REPO_ROOT / "data" / "demo"
+
+# Fixed "today" the demo fixtures are dated around — keeps overdue/upcoming
+# logic meaningful even though the fixture dates never move. Must match the
+# DEMO_TODAY used to generate them (data/generate_demo.py imports this).
+DEMO_TODAY = date(2026, 1, 12)
 
 # Opt in to real data with JARVIS_DEMO=0. Anything else (including unset)
 # stays in demo mode.
@@ -25,3 +31,7 @@ def vault_root() -> Path:
 
 def is_demo() -> bool:
     return IS_DEMO
+
+
+def today() -> date:
+    return DEMO_TODAY if IS_DEMO else date.today()

@@ -14,6 +14,14 @@ from pathlib import Path
 WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n(.*)$", re.DOTALL)
 
+STOPWORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "am",
+    "did", "do", "does", "what", "when", "where", "who", "why", "how",
+    "say", "said", "about", "for", "to", "of", "in", "on", "at", "and",
+    "or", "but", "with", "my", "me", "i", "you", "your", "it", "its",
+    "that", "this", "there", "have", "has", "had", "can", "will", "would",
+}
+
 
 def slugify(title: str) -> str:
     s = title.lower()
@@ -63,11 +71,15 @@ class Vault:
         return counts
 
     def search(self, query, limit=5):
-        """Very small scorer: substring hits in title > tags > fields > body."""
+        """Very small scorer: whole-word hits in title > tags > fields > body.
+        Word-boundary matching (not substring) so "say" doesn't match "essay"."""
         q = query.lower().strip()
         if not q:
             return []
-        terms = [t for t in re.split(r"\s+", q) if t]
+        raw_terms = [t for t in re.split(r"\W+", q) if t]
+        terms = [t for t in raw_terms if t not in STOPWORDS and len(t) > 1]
+        if not terms:
+            terms = raw_terms
         scored = []
         for nd in self.nodes.values():
             score = 0.0
@@ -76,18 +88,19 @@ class Vault:
             tags_l = " ".join(nd.tags).lower()
             fields_l = " ".join(str(v).lower() for v in nd.fields.values())
             for t in terms:
-                if t in title_l:
+                pattern = r"\b" + re.escape(t) + r"\b"
+                if re.search(pattern, title_l):
                     score += 5
-                if t in tags_l:
+                if re.search(pattern, tags_l):
                     score += 3
-                if t in fields_l:
+                if re.search(pattern, fields_l):
                     score += 2
-                if t in body_l:
+                if re.search(pattern, body_l):
                     score += 1
             if score > 0:
                 scored.append((score, nd))
         scored.sort(key=lambda x: x[0], reverse=True)
-        return [nd for _, nd in scored[:limit]]
+        return scored[:limit]  # list of (score, Node), highest first
 
 
 def _parse_frontmatter(text):

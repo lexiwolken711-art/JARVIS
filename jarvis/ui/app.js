@@ -19,8 +19,18 @@ const TYPE_LABELS = {
   email: "Email",
 };
 
+const TOOL_LABELS = {
+  search_brain: "Search",
+  research_web: "Web",
+  read_inbox: "Inbox",
+  brief_me: "Brief",
+  remember: "Memory",
+  plan_day: "Plan",
+  conversation: "Chat",
+};
+
 let graph = null;
-let graphData = null;
+let captionTimer = null;
 
 function showBanner(msg) {
   const el = document.getElementById("status-banner");
@@ -33,6 +43,22 @@ function setReactorState(state) {
   reactor.className = state === "idle" ? "" : state;
   document.getElementById("reactor-status").textContent = state;
 }
+
+function showCaption(text, ms = 5000) {
+  const el = document.getElementById("caption");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => el.classList.remove("show"), ms);
+}
+
+function escapeHtml(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ---------------- inspector (graph node) ----------------
 
 function renderInspector(node, extra) {
   const empty = document.getElementById("inspector-empty");
@@ -62,13 +88,83 @@ function renderInspector(node, extra) {
     fieldsEl.appendChild(row);
   }
 
+  document.getElementById("inspector-body").innerHTML = "";
   document.getElementById("inspector-body").textContent = (node.body || "").replace(/\[\[|\]\]/g, "");
 }
 
-function escapeHtml(s) {
-  const d = document.createElement("div");
-  d.textContent = s;
-  return d.innerHTML;
+// ---------------- tool result card ----------------
+
+function cardRow(title, secondary, onClick, tone) {
+  const row = document.createElement("div");
+  row.style.padding = "6px 0";
+  row.style.borderBottom = "1px solid var(--panel-border)";
+  if (onClick) { row.style.cursor = "pointer"; row.addEventListener("click", onClick); }
+  const t = document.createElement("div");
+  t.style.fontSize = "12.5px";
+  t.style.color = tone === "warn" ? "#fb7185" : "var(--text)";
+  t.textContent = title;
+  row.appendChild(t);
+  if (secondary) {
+    const s = document.createElement("div");
+    s.style.fontSize = "11px";
+    s.style.color = "var(--text-faint)";
+    s.textContent = secondary;
+    row.appendChild(s);
+  }
+  return row;
+}
+
+function renderToolCard(tool, card) {
+  const empty = document.getElementById("inspector-empty");
+  const content = document.getElementById("inspector-content");
+  empty.style.display = "none";
+  content.style.display = "block";
+
+  const titleEl = document.getElementById("inspector-title");
+  const typeEl = document.getElementById("inspector-type");
+  const fieldsEl = document.getElementById("inspector-fields");
+  const bodyEl = document.getElementById("inspector-body");
+  fieldsEl.innerHTML = "";
+  bodyEl.innerHTML = "";
+  typeEl.textContent = TOOL_LABELS[tool] || tool;
+
+  if (tool === "search_brain") {
+    const n = card.results.length;
+    titleEl.textContent = n ? `${n} match${n > 1 ? "es" : ""}` : "No match";
+    for (const r of card.results) {
+      bodyEl.appendChild(cardRow(r.title, r.snippet, () => graph.focusNodeById(r.id)));
+    }
+  } else if (tool === "research_web") {
+    titleEl.textContent = "Web result";
+    bodyEl.appendChild(cardRow(card.error ? "Unavailable" : card.summary, card.source || ""));
+    if (card.related_note) {
+      bodyEl.appendChild(cardRow("Related note: " + card.related_note));
+    }
+  } else if (tool === "read_inbox") {
+    titleEl.textContent = `${card.unread} unread / ${card.total} total`;
+    for (const e of card.emails) {
+      const label = (e.read ? "" : "● ") + e.subject;
+      const knownNote = e.known_as && e.known_as !== e.from ? ` (${e.known_as})` : "";
+      const sub = `${e.from} — ${e.known ? "in your files" + knownNote : "new sender"}`;
+      bodyEl.appendChild(cardRow(label, sub, () => graph.focusNodeById(e.id), e.flag ? "warn" : null));
+    }
+  } else if (tool === "brief_me") {
+    titleEl.textContent = "This week";
+    for (const u of card.upcoming) {
+      bodyEl.appendChild(cardRow(u.title, `${u.date} — ${TYPE_LABELS[u.type] || u.type}`));
+    }
+    for (const s of card.slipped) {
+      bodyEl.appendChild(cardRow(s.title, `overdue since ${s.due}`, null, "warn"));
+    }
+  } else if (tool === "plan_day") {
+    titleEl.textContent = `${card.items.length} for today`;
+    card.items.forEach((it, i) => {
+      bodyEl.appendChild(cardRow(`${i + 1}. ${it.title}`, `${it.kind} — ${it.date}`, null, it.overdue ? "warn" : null));
+    });
+  } else if (tool === "remember") {
+    titleEl.textContent = "Remembered";
+    bodyEl.appendChild(cardRow(card.content, card.file));
+  }
 }
 
 function renderHubs(nodes) {
@@ -121,46 +217,69 @@ function rotateExamplePrompt() {
   setInterval(show, 5000);
 }
 
+// ---------------- ask ----------------
+
+async function ask(message) {
+  if (!message) return;
+  setReactorState("thinking");
+  try {
+    const res = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message }),
+    });
+    const result = await res.json();
+    if (result.error) {
+      showCaption("Error: " + result.error);
+      setReactorState("idle");
+      return;
+    }
+    showCaption(result.spoken);
+    if (result.card) renderToolCard(result.tool, result.card);
+    if (!result.model_available) {
+      const badge = document.getElementById("model-badge");
+      badge.textContent = "NO MODEL — keyword routing";
+      badge.classList.add("show");
+    }
+  } catch (err) {
+    showCaption("Can't reach JARVIS right now.");
+  }
+  setReactorState("idle");
+}
+
 function wireAskBar() {
   const input = document.getElementById("ask-input");
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     const q = input.value.trim();
     if (!q) return;
-    const results = graphData.search ? graphData.search(q) : [];
-    if (results.length) {
-      graph.focusNodeById(results[0].id);
-    }
     input.value = "";
+    ask(q);
   });
-}
 
-function clientSearch(nodes) {
-  return function (query) {
-    const q = query.toLowerCase();
-    const terms = q.split(/\s+/).filter(Boolean);
-    const scored = [];
-    for (const n of nodes) {
-      let score = 0;
-      const title = n.title.toLowerCase();
-      const tags = (n.tags || []).join(" ").toLowerCase();
-      const body = (n.body || "").toLowerCase();
-      for (const t of terms) {
-        if (title.includes(t)) score += 5;
-        if (tags.includes(t)) score += 3;
-        if (body.includes(t)) score += 1;
-      }
-      if (score > 0) scored.push({ score, node: n });
-    }
-    scored.sort((a, b) => b.score - a.score);
-    return scored.map((s) => s.node);
-  };
+  document.getElementById("brief-btn").addEventListener("click", () => ask("brief me"));
+  document.getElementById("plan-btn").addEventListener("click", () => ask("plan my day"));
+  document.getElementById("memory-btn").addEventListener("click", () => {
+    const fact = window.prompt("What should I remember?");
+    if (fact && fact.trim()) ask("remember " + fact.trim());
+  });
+  document.getElementById("mic-btn").addEventListener("click", () => showCaption("Voice comes in step 4.", 2500));
+  document.getElementById("mute-btn").addEventListener("click", () => showCaption("Voice comes in step 4.", 2500));
 }
 
 async function boot() {
   rotateExamplePrompt();
   wireAskBar();
   setReactorState("idle");
+
+  try {
+    const status = await (await fetch("/api/status")).json();
+    if (!status.model_available) {
+      const badge = document.getElementById("model-badge");
+      badge.textContent = "NO MODEL — keyword routing";
+      badge.classList.add("show");
+    }
+  } catch (err) { /* status is best-effort */ }
 
   let payload;
   try {
@@ -174,9 +293,6 @@ async function boot() {
   if (!payload.nodes || !payload.nodes.length) {
     showBanner("No notes indexed. Check JARVIS_DEMO / JARVIS_REAL_DIR.");
   }
-
-  graphData = { nodes: payload.nodes, search: null };
-  graphData.search = clientSearch(payload.nodes);
 
   const canvas = document.getElementById("graph-canvas");
   graph = new JarvisGraph(canvas, { nodes: payload.nodes, edges: payload.edges });
