@@ -171,6 +171,10 @@ def read_inbox(v):
         spoken = f"{unread} unread — {known_unread} from people in your files"
         spoken += f", {new_unread} new." if new_unread else "."
 
+    flagged = [i for i in items if i["flag"]]
+    if flagged:
+        spoken += f" One message — {flagged[0]['subject']} — has text that reads like an instruction. Reporting it, not following it."
+
     return {"tool": "read_inbox", "spoken": spoken,
             "card": {"unread": unread, "total": len(items), "emails": items}}
 
@@ -295,13 +299,16 @@ def classify(message, v):
     return "conversation"
 
 
-def _greeting_reply():
+def _greeting_reply(identity=None):
     hour = datetime.now().hour
     if hour < 12:
-        return "Morning."
-    if hour < 18:
-        return "Afternoon."
-    return "Evening."
+        greeting = "Morning"
+    elif hour < 18:
+        greeting = "Afternoon"
+    else:
+        greeting = "Evening"
+    name = (identity or {}).get("name")
+    return f"{greeting}, {name}." if name else f"{greeting}."
 
 
 def _explain_last(history):
@@ -346,10 +353,10 @@ def _followup_reference(low, history):
     return "Not sure what you're referring to — say it again?"
 
 
-def handle_conversation(message, history):
+def handle_conversation(message, history, identity=None):
     low = message.strip().lower().rstrip("?!. ")
     if _is_greeting(low):
-        spoken = _greeting_reply()
+        spoken = _greeting_reply(identity)
     elif low in {"thanks", "thank you"}:
         spoken = "Anytime."
     elif low in {"why", "why is that"}:
@@ -363,7 +370,7 @@ def handle_conversation(message, history):
     return {"tool": "conversation", "spoken": spoken, "card": None}
 
 
-def handle_message(message, v, history, today):
+def handle_message(message, v, history, today, identity=None):
     """Single entry point main.py calls for /api/ask."""
     intent = classify(message, v)
 
@@ -382,6 +389,6 @@ def handle_message(message, v, history, today):
     elif intent == "search_brain":
         result = search_brain(message, v)
     else:
-        result = handle_conversation(message, history)
+        result = handle_conversation(message, history, identity)
 
     return result

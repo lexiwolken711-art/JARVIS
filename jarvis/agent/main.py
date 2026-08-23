@@ -20,11 +20,23 @@ import voice
 AGENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = AGENT_DIR.parent
 UI_DIR = REPO_ROOT / "ui"
+CLAUDE_MD_PATH = REPO_ROOT.parent / "CLAUDE.md"
 
 MODEL_AVAILABLE = False  # no LLM wired up yet — see prompt.md / README
 
 _vault_cache = None
 _history = []  # last HISTORY_LIMIT turns: {role, text, tool, spoken, card}
+
+
+def load_identity() -> dict:
+    """CLAUDE.md — who I am, loaded once at startup."""
+    if not CLAUDE_MD_PATH.exists():
+        return {}
+    fields, _ = vault._parse_frontmatter(CLAUDE_MD_PATH.read_text(encoding="utf-8"))
+    return fields
+
+
+IDENTITY = load_identity()
 
 
 def get_vault():
@@ -138,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             global _history
             _history.append({"role": "user", "text": message})
 
-            result = tools.handle_message(message, v, _history, data.today())
+            result = tools.handle_message(message, v, _history, data.today(), identity=IDENTITY)
 
             _history.append({"role": "assistant", "text": result["spoken"],
                               "tool": result["tool"], "spoken": result["spoken"],
@@ -189,6 +201,17 @@ def main():
     v = get_vault()
     mode = "DEMO" if data.is_demo() else "REAL"
     print(f"JARVIS [{mode}] — {len(v.nodes)} notes, {len(v.edges)} links from {v.root}")
+
+    if IDENTITY.get("name"):
+        print(f"Loaded identity: {IDENTITY['name']} (CLAUDE.md)")
+    else:
+        print(f"No CLAUDE.md found at {CLAUDE_MD_PATH} — running without an identity.")
+
+    if not voice.is_configured():
+        print("No ELEVENLABS_API_KEY in .env — voice is off, text still works.")
+    if not MODEL_AVAILABLE:
+        print("No LLM wired up — routing and every tool answer work off keyword matching, not a model.")
+
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Serving on http://127.0.0.1:{port}")
     try:
