@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data
 import tools
 import vault
+import voice
 
 AGENT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = AGENT_DIR.parent
@@ -104,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if route == "/api/status":
-            self._send_json({"model_available": MODEL_AVAILABLE, "demo": data.is_demo()})
+            self._send_json({"model_available": MODEL_AVAILABLE, "demo": data.is_demo(),
+                              "voice_available": voice.is_configured()})
             return
 
         # static files
@@ -145,6 +147,38 @@ class Handler(BaseHTTPRequestHandler):
                 _history = _history[-tools.HISTORY_LIMIT * 2:]
 
             self._send_json({**result, "model_available": MODEL_AVAILABLE})
+            return
+
+        if route == "/api/speak":
+            length = int(self.headers.get("Content-Length", 0))
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                self._send_json({"error": "bad json"}, 400)
+                return
+            text = (payload.get("text") or "").strip()
+            try:
+                mp3 = voice.speak(text)
+            except voice.VoiceError as e:
+                self._send_json({"error": str(e)}, 503)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(len(mp3)))
+            self.end_headers()
+            self.wfile.write(mp3)
+            return
+
+        if route == "/api/listen":
+            length = int(self.headers.get("Content-Length", 0))
+            audio_bytes = self.rfile.read(length) if length else b""
+            content_type = self.headers.get("Content-Type", "audio/webm")
+            try:
+                text = voice.transcribe(audio_bytes, content_type=content_type)
+            except voice.VoiceError as e:
+                self._send_json({"error": str(e)}, 503)
+                return
+            self._send_json({"text": text})
             return
 
         self._send_json({"error": "not found"}, 404)

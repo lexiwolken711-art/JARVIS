@@ -1,3 +1,10 @@
+// Voice tuning — the one place to adjust turn-taking feel.
+const SILENCE_MS = 900;        // how long you can go quiet before the turn ends and sends
+const SILENCE_LEVEL = 0.02;    // mic RMS level below this counts as "quiet"
+const MIN_VOICED_MS = 350;     // must hear *something* before silence can end the turn
+const MAX_RECORD_MS = 30000;   // hard cap so a stuck mic doesn't record forever
+const LEVEL_POLL_MS = 100;     // setInterval tick — NOT requestAnimationFrame, which stalls in a backgrounded tab
+
 const EXAMPLE_PROMPTS = [
   "What's due tomorrow?",
   "Brief me.",
@@ -217,34 +224,45 @@ function rotateExamplePrompt() {
   setInterval(show, 5000);
 }
 
-// ---------------- ask ----------------
+// ---------------- ask (text) ----------------
 
-async function ask(message) {
-  if (!message) return;
+function showModelBadge() {
+  const badge = document.getElementById("model-badge");
+  badge.textContent = "NO MODEL — keyword routing";
+  badge.classList.add("show");
+}
+
+// Posts a message to /api/ask, updates caption + card + badge, returns the
+// result (or null on failure). Shared by the text ask bar and the voice loop.
+async function sendMessage(message) {
+  if (!message) return null;
   setReactorState("thinking");
+  let result = null;
   try {
     const res = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message }),
     });
-    const result = await res.json();
+    result = await res.json();
     if (result.error) {
       showCaption("Error: " + result.error);
-      setReactorState("idle");
-      return;
+      return null;
     }
     showCaption(result.spoken);
     if (result.card) renderToolCard(result.tool, result.card);
-    if (!result.model_available) {
-      const badge = document.getElementById("model-badge");
-      badge.textContent = "NO MODEL — keyword routing";
-      badge.classList.add("show");
-    }
+    if (!result.model_available) showModelBadge();
   } catch (err) {
     showCaption("Can't reach JARVIS right now.");
+    return null;
   }
+  return result;
+}
+
+async function ask(message) {
+  const result = await sendMessage(message);
   setReactorState("idle");
+  return result;
 }
 
 function wireAskBar() {
@@ -263,21 +281,20 @@ function wireAskBar() {
     const fact = window.prompt("What should I remember?");
     if (fact && fact.trim()) ask("remember " + fact.trim());
   });
-  document.getElementById("mic-btn").addEventListener("click", () => showCaption("Voice comes in step 4.", 2500));
-  document.getElementById("mute-btn").addEventListener("click", () => showCaption("Voice comes in step 4.", 2500));
 }
 
 async function boot() {
   rotateExamplePrompt();
   wireAskBar();
+  wireVoice();
   setReactorState("idle");
 
   try {
     const status = await (await fetch("/api/status")).json();
-    if (!status.model_available) {
-      const badge = document.getElementById("model-badge");
-      badge.textContent = "NO MODEL — keyword routing";
-      badge.classList.add("show");
+    if (!status.model_available) showModelBadge();
+    voiceAvailable = !!status.voice_available;
+    if (!voiceAvailable) {
+      showBanner("No ElevenLabs key in .env — voice is off. Text still works.");
     }
   } catch (err) { /* status is best-effort */ }
 
@@ -305,6 +322,286 @@ async function boot() {
   if (payload.demo) {
     document.title = "JARVIS (demo)";
   }
+}
+
+// ---------------- voice ----------------
+// Turn-taking: press mic once, then just talk. We watch the real mic level
+// with a Web Audio AnalyserNode; when it's been quiet for SILENCE_MS, the
+// turn ends and gets sent. The mic is fully stopped (not just muted) while
+// JARVIS speaks, so it can't transcribe itself. Barge-in (mic / Space / Esc)
+// is the only way to interrupt — never automatic.
+
+let voiceState = "idle"; // idle | listening | thinking | speaking
+let continuousVoice = false;
+let muted = false;
+let voiceAvailable = false;
+
+let audioCtx = null;
+let analyser = null;
+let mediaStream = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let levelTimer = null;
+let silenceStartedAt = null;
+let voiceDetectedAt = null;
+let recordStartedAt = null;
+let ttsAudioEl = null;
+
+function currentLevel() {
+  if (!analyser) return 0;
+  const data = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(data);
+  let sumSquares = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = (data[i] - 128) / 128;
+    sumSquares += v * v;
+  }
+  return Math.sqrt(sumSquares / data.length);
+}
+
+const BAR_MAX_PX = [10, 16, 22, 16, 10];
+function updateLevelBars(level) {
+  const bars = document.querySelectorAll("#level-bars .bar");
+  const norm = Math.min(1, level / 0.35);
+  bars.forEach((b, i) => {
+    const h = Math.max(4, Math.round(norm * BAR_MAX_PX[i]));
+    b.style.height = h + "px";
+    b.classList.toggle("on", norm > 0.08);
+  });
+}
+
+async function startListening() {
+  if (voiceState !== "idle") return;
+  if (!voiceAvailable) {
+    showCaption("Voice isn't set up — add an ElevenLabs key to .env.", 4000);
+    return;
+  }
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    showCaption("Can't get the microphone — check this site's mic permission.", 5000);
+    return;
+  }
+
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioCtx.createMediaStreamSource(mediaStream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  source.connect(analyser);
+
+  recordedChunks = [];
+  const mimeType = window.MediaRecorder && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+    ? "audio/webm;codecs=opus"
+    : (window.MediaRecorder && MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "");
+  try {
+    mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
+  } catch (err) {
+    showCaption("This browser can't record audio.", 4000);
+    mediaStream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+  mediaRecorder.start();
+
+  voiceState = "listening";
+  setReactorState("listening");
+  document.getElementById("mic-btn").classList.add("recording");
+  document.getElementById("level-bars").classList.add("show");
+  showCaption("Listening…", 999999);
+
+  silenceStartedAt = null;
+  voiceDetectedAt = null;
+  recordStartedAt = performance.now();
+
+  levelTimer = setInterval(() => {
+    const level = currentLevel();
+    updateLevelBars(level);
+    const now = performance.now();
+
+    if (level > SILENCE_LEVEL) {
+      if (!voiceDetectedAt) voiceDetectedAt = now;
+      silenceStartedAt = null;
+    } else if (voiceDetectedAt && !silenceStartedAt) {
+      silenceStartedAt = now;
+    }
+
+    const voicedLongEnough = voiceDetectedAt && (now - voiceDetectedAt) >= MIN_VOICED_MS;
+    const quietLongEnough = silenceStartedAt && (now - silenceStartedAt) >= SILENCE_MS;
+    const tooLong = (now - recordStartedAt) >= MAX_RECORD_MS;
+
+    if ((voicedLongEnough && quietLongEnough) || tooLong) finishListening();
+  }, LEVEL_POLL_MS);
+}
+
+function stopMic() {
+  clearInterval(levelTimer);
+  levelTimer = null;
+  document.getElementById("level-bars").classList.remove("show");
+  document.getElementById("mic-btn").classList.remove("recording");
+  if (mediaRecorder && mediaRecorder.state !== "inactive") { try { mediaRecorder.stop(); } catch (e) {} }
+  if (mediaStream) mediaStream.getTracks().forEach((t) => t.stop());
+  if (audioCtx) audioCtx.close();
+  mediaStream = null; audioCtx = null; analyser = null;
+}
+
+function finishListening() {
+  if (voiceState !== "listening") return;
+  voiceState = "thinking";
+  setReactorState("thinking");
+  showCaption("Transcribing…", 999999);
+
+  const recorder = mediaRecorder;
+  const mimeType = recorder.mimeType || "audio/webm";
+
+  recorder.addEventListener("stop", async () => {
+    const chunks = recordedChunks;
+    stopMic();
+    const blob = new Blob(chunks, { type: mimeType });
+
+    if (blob.size < 400) {
+      showCaption("Didn't catch that.", 2500);
+      voiceState = "idle";
+      setReactorState("idle");
+      if (continuousVoice) startListening();
+      return;
+    }
+
+    let text = "";
+    try {
+      const res = await fetch("/api/listen", { method: "POST", headers: { "Content-Type": mimeType }, body: blob });
+      const result = await res.json();
+      if (result.error) {
+        showCaption(result.error, 4500);
+        voiceState = "idle";
+        setReactorState("idle");
+        return;
+      }
+      text = result.text;
+    } catch (err) {
+      showCaption("Can't reach JARVIS to transcribe.", 4000);
+      voiceState = "idle";
+      setReactorState("idle");
+      return;
+    }
+
+    if (!text) {
+      showCaption("Didn't catch that.", 2500);
+      voiceState = "idle";
+      setReactorState("idle");
+      if (continuousVoice) startListening();
+      return;
+    }
+
+    showCaption("heard: " + text, 3000);
+    await askAndSpeak(text);
+  }, { once: true });
+
+  if (recorder.state !== "inactive") recorder.stop();
+}
+
+async function askAndSpeak(message) {
+  const result = await sendMessage(message);
+  if (!result) {
+    voiceState = "idle";
+    setReactorState("idle");
+    return;
+  }
+
+  if (muted || !voiceAvailable) {
+    voiceState = "idle";
+    setReactorState("idle");
+    if (continuousVoice) startListening();
+    return;
+  }
+
+  voiceState = "speaking";
+  setReactorState("speaking");
+  try {
+    const res = await fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: result.spoken }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      showCaption(err.error || "Couldn't speak that.", 4000);
+      voiceState = "idle";
+      setReactorState("idle");
+      if (continuousVoice) startListening();
+      return;
+    }
+    const blob = await res.blob();
+    ttsAudioEl.src = URL.createObjectURL(blob);
+    await ttsAudioEl.play();
+  } catch (err) {
+    showCaption("Couldn't play that back.", 3000);
+    voiceState = "idle";
+    setReactorState("idle");
+    if (continuousVoice) startListening();
+  }
+}
+
+function onTtsEnded() {
+  if (ttsAudioEl.src) URL.revokeObjectURL(ttsAudioEl.src);
+  if (voiceState !== "speaking") return; // interrupted — bargeIn() already moved state on
+  voiceState = "idle";
+  setReactorState("idle");
+  if (continuousVoice) startListening();
+}
+
+function bargeIn() {
+  if (voiceState === "speaking") {
+    ttsAudioEl.pause();
+    ttsAudioEl.currentTime = 0;
+    voiceState = "idle";
+    setReactorState("idle");
+    startListening();
+  }
+}
+
+function hardStop() {
+  ttsAudioEl.pause();
+  stopMic();
+  continuousVoice = false;
+  voiceState = "idle";
+  setReactorState("idle");
+  showCaption("Stopped.", 1500);
+}
+
+function toggleMic() {
+  if (voiceState === "idle") {
+    continuousVoice = true;
+    startListening();
+  } else if (voiceState === "listening") {
+    continuousVoice = false;
+    finishListening();
+  } else if (voiceState === "speaking") {
+    bargeIn();
+  }
+}
+
+function wireVoice() {
+  ttsAudioEl = document.getElementById("tts-audio");
+  ttsAudioEl.addEventListener("ended", onTtsEnded);
+
+  document.getElementById("mic-btn").addEventListener("click", toggleMic);
+  document.getElementById("mute-btn").addEventListener("click", () => {
+    muted = !muted;
+    document.getElementById("mute-btn").classList.toggle("active", muted);
+    showCaption(muted ? "Muted." : "Unmuted.", 1500);
+    if (muted && voiceState === "speaking") {
+      ttsAudioEl.pause();
+      voiceState = "idle";
+      setReactorState("idle");
+      if (continuousVoice) startListening();
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    const inInput = document.activeElement === document.getElementById("ask-input");
+    if (e.code === "Space" && !inInput) { e.preventDefault(); toggleMic(); }
+    if (e.code === "Escape") { e.preventDefault(); hardStop(); }
+  });
 }
 
 boot();

@@ -305,7 +305,30 @@ html, body {
   border-color: #fb7185;
   color: #fb7185;
   background: rgba(251, 113, 133, 0.08);
+  animation: mic-pulse 1.4s ease-in-out infinite;
 }
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(251, 113, 133, 0); }
+}
+
+#level-bars {
+  display: none;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+#level-bars.show { display: flex; }
+#level-bars .bar {
+  width: 3px;
+  height: 4px;
+  background: var(--text-faint);
+  border-radius: 2px;
+  transition: height 0.08s linear, background 0.08s linear;
+}
+#level-bars .bar.on { background: #4ade80; }
 
 #example-prompt {
   position: fixed;
