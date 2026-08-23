@@ -1,0 +1,27 @@
+"""THE ONLY FILE THAT TOUCHES MY REAL DATA.
+
+Every other module asks this file for the vault root — nobody else reads
+JARVIS_DEMO or JARVIS_REAL_DIR directly. Demo is the default: you have to
+opt in to pointing JARVIS at your real folders.
+"""
+import os
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+DEMO_DIR = REPO_ROOT / "data" / "demo"
+
+# Opt in to real data with JARVIS_DEMO=0. Anything else (including unset)
+# stays in demo mode.
+IS_DEMO = os.environ.get("JARVIS_DEMO", "1") != "0"
+
+# Where your real folders live, only consulted when IS_DEMO is False.
+REAL_DIR = Path(os.environ.get("JARVIS_REAL_DIR", str(Path.home() / "jarvis-vault"))).expanduser()
+
+
+def vault_root() -> Path:
+    return DEMO_DIR if IS_DEMO else REAL_DIR
+
+
+def is_demo() -> bool:
+    return IS_DEMO

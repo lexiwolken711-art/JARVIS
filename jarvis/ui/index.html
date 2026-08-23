@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div id="status-banner"></div>
+
+<canvas id="graph-canvas"></canvas>
+
+<div id="left-panel" class="panel">
+  <div class="panel-section">
+    <p class="panel-label">Inspector</p>
+    <div id="inspector-empty">Click a node to open it.</div>
+    <div id="inspector-content" style="display:none">
+      <h2 id="inspector-title"></h2>
+      <div id="inspector-type"></div>
+      <div id="inspector-fields"></div>
+      <div id="inspector-body"></div>
+    </div>
+  </div>
+  <div class="panel-section" style="overflow-y:auto">
+    <p class="panel-label">Top Hubs</p>
+    <ul id="hubs-list"></ul>
+  </div>
+</div>
+
+<div id="right-panel" class="panel">
+  <div class="panel-section">
+    <p class="panel-label">Filters</p>
+    <div id="filter-list"></div>
+  </div>
+  <div class="panel-section" id="reactor-wrap">
+    <div id="reactor"><div id="reactor-core"></div></div>
+    <div id="reactor-status">idle</div>
+    <div id="model-badge"></div>
+  </div>
+</div>
+
+<div id="caption"></div>
+<div id="example-prompt"></div>
+
+<div id="bottom-bar" class="panel">
+  <button class="icon-btn" id="mic-btn" title="Talk">&#127908;</button>
+  <button class="icon-btn" id="mute-btn" title="Mute">&#128263;</button>
+  <input id="ask-input" type="text" placeholder="Ask JARVIS, or search your notes&hellip;" autocomplete="off">
+  <button class="icon-btn" id="brief-btn" title="Brief me">&#128240;</button>
+  <button class="icon-btn" id="plan-btn" title="Plan my day">&#128197;</button>
+  <button class="icon-btn" id="memory-btn" title="Remember">&#128202;</button>
+</div>
+
+<script src="/graph.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
