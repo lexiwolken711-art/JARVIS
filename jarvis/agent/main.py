@@ -104,6 +104,29 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        try:
+            self._handle_get()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass  # client (often a phone switching networks or backgrounding) dropped mid-request
+        except Exception as e:
+            self._safe_500(e)
+
+    def do_POST(self):
+        try:
+            self._handle_post()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        except Exception as e:
+            self._safe_500(e)
+
+    def _safe_500(self, exc):
+        sys.stderr.write(f"Unhandled error on {self.command} {self.path}: {exc!r}\n")
+        try:
+            self._send_json({"error": "server error — see the terminal for details"}, 500)
+        except Exception:
+            pass  # response may already be partially sent; nothing more we can do
+
+    def _handle_get(self):
         parsed = urlparse(self.path)
         route = parsed.path
 
@@ -130,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send_file(candidate)
 
-    def do_POST(self):
+    def _handle_post(self):
         parsed = urlparse(self.path)
         route = parsed.path
 
