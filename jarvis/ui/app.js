@@ -287,6 +287,7 @@ async function boot() {
   rotateExamplePrompt();
   wireAskBar();
   wireVoice();
+  wireMobilePanels();
   setReactorState("idle");
 
   try {
@@ -602,6 +603,35 @@ function wireVoice() {
     if (e.code === "Space" && !inInput) { e.preventDefault(); toggleMic(); }
     if (e.code === "Escape") { e.preventDefault(); hardStop(); }
   });
+}
+
+// ---------------- mobile panel drawers ----------------
+// On a phone the inspector/filter panels are too wide to float beside the
+// graph, so below 700px they become slide-in drawers toggled by two corner
+// buttons, per the same closeAll-then-open pattern as any drawer nav.
+
+function wireMobilePanels() {
+  const left = document.getElementById("left-panel");
+  const right = document.getElementById("right-panel");
+  const scrim = document.getElementById("panel-scrim");
+
+  function closeAll() {
+    left.classList.remove("open");
+    right.classList.remove("open");
+    scrim.classList.remove("show");
+  }
+  function toggle(panel) {
+    const willOpen = !panel.classList.contains("open");
+    closeAll();
+    if (willOpen) {
+      panel.classList.add("open");
+      scrim.classList.add("show");
+    }
+  }
+
+  document.getElementById("toggle-left").addEventListener("click", () => toggle(left));
+  document.getElementById("toggle-right").addEventListener("click", () => toggle(right));
+  scrim.addEventListener("click", closeAll);
 }
 
 boot();
