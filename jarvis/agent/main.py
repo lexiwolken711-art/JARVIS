@@ -212,12 +212,34 @@ def main():
     if not MODEL_AVAILABLE:
         print("No LLM wired up — routing and every tool answer work off keyword matching, not a model.")
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Serving on http://127.0.0.1:{port}")
+    host = "0.0.0.0"  # reachable from other devices on the same WiFi (e.g. your phone)
+    httpd = ThreadingHTTPServer((host, port), Handler)
+    lan_ip = _local_lan_ip()
+    print(f"Serving on http://127.0.0.1:{port}  (this computer only)")
+    if lan_ip:
+        print(f"Also reachable at   http://{lan_ip}:{port}  (other devices on your WiFi, e.g. your phone)")
+    print("Anyone on the same WiFi network can reach this while it's running — that's how your phone connects,")
+    print("but it also means don't run this on public WiFi (school, coffee shop) without knowing that.")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+
+
+def _local_lan_ip():
+    """Best-effort local network IP, so the LAN URL can be printed without
+    the user having to run ipconfig/ifconfig themselves. Doesn't actually
+    send anything — just asks the OS which interface would be used."""
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+        finally:
+            s.close()
+    except OSError:
+        return None
 
 
 if __name__ == "__main__":
