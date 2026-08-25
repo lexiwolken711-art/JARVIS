@@ -13,6 +13,7 @@ import urllib.request
 from datetime import datetime
 
 import memory
+import weather
 
 SEARCH_THRESHOLD = 5   # vault.search score needed to treat a message as a lookup
 HISTORY_LIMIT = 10      # turns kept for "why?" / "the second one" follow-ups
@@ -267,6 +268,29 @@ def plan_day(v, today):
     return {"tool": "plan_day", "spoken": spoken, "card": {"items": items}}
 
 
+# ---------------------------------------------------------------- get_time
+
+def get_time():
+    now = datetime.now()
+    hour12 = now.hour % 12 or 12
+    time_str = f"{hour12}:{now.strftime('%M %p')}"
+    date_str = f"{now.strftime('%A, %B')} {now.day}"
+    return {"tool": "get_time", "spoken": f"It's {time_str}.",
+            "card": {"time": time_str, "date": date_str}}
+
+
+# ---------------------------------------------------------------- get_weather
+
+def get_weather_tool():
+    try:
+        w = weather.get_weather()
+    except weather.WeatherError as e:
+        return {"tool": "get_weather", "spoken": str(e), "card": {"error": str(e)}}
+
+    spoken = f"{round(w['temperature_f'])} degrees and {w['description']} in {w['place']}."
+    return {"tool": "get_weather", "spoken": spoken, "card": w}
+
+
 # ---------------------------------------------------------------- router
 
 def _is_greeting(low):
@@ -289,6 +313,10 @@ def classify(message, v):
         return "read_inbox"
     if re.search(r"\b(look up|google|search the web|how much (does|is)|what.?s the price of|research)\b", low):
         return "research_web"
+    if re.search(r"\b(what.?s the time|what time is it|current time|what time)\b", low):
+        return "get_time"
+    if re.search(r"\b(weather|temperature outside|is it raining|is it snowing|is it cold out|is it hot out)\b", low):
+        return "get_weather"
 
     if _is_greeting(low) or low in CHITCHAT_EXACT or low.startswith("what about"):
         return "conversation"
@@ -388,6 +416,10 @@ def handle_message(message, v, history, today, identity=None):
         result = research_web(message, v)
     elif intent == "search_brain":
         result = search_brain(message, v)
+    elif intent == "get_time":
+        result = get_time()
+    elif intent == "get_weather":
+        result = get_weather_tool()
     else:
         result = handle_conversation(message, history, identity)
 

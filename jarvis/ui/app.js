@@ -34,6 +34,8 @@ const TOOL_LABELS = {
   remember: "Memory",
   plan_day: "Plan",
   conversation: "Chat",
+  get_time: "Time",
+  get_weather: "Weather",
 };
 
 let graph = null;
@@ -171,6 +173,17 @@ function renderToolCard(tool, card) {
   } else if (tool === "remember") {
     titleEl.textContent = "Remembered";
     bodyEl.appendChild(cardRow(card.content, card.file));
+  } else if (tool === "get_time") {
+    titleEl.textContent = card.time;
+    bodyEl.appendChild(cardRow(card.date));
+  } else if (tool === "get_weather") {
+    if (card.error) {
+      titleEl.textContent = "Unavailable";
+      bodyEl.appendChild(cardRow(card.error));
+    } else {
+      titleEl.textContent = `${Math.round(card.temperature_f)}°F — ${card.place}`;
+      bodyEl.appendChild(cardRow(card.description, `Humidity ${card.humidity_pct}% — Wind ${card.wind_mph} mph`));
+    }
   }
 }
 

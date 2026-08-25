@@ -37,6 +37,18 @@ everything still works — you just type instead of talk.
 
 `.env` is gitignored and chmod 600 by convention; never commit it.
 
+### Weather (optional)
+
+Weather uses [Open-Meteo](https://open-meteo.com) — free, no signup, no
+API key, no cost ever. It just needs to know where you are:
+
+```
+JARVIS_CITY=YourCity
+```
+
+Add that line to `.env` and restart `python3 main.py`. Without it, asking
+about the weather gets an honest "no city set" instead of a guess.
+
 ## Demo mode
 
 `JARVIS_DEMO` is read in exactly one file, `agent/data.py`, and defaults
@@ -111,6 +123,7 @@ knowing that.
   transcribed. Check current pricing at elevenlabs.io before heavy use.
 - **research_web** uses DuckDuckGo's free Instant Answer API — no key,
   no cost.
+- **get_weather** uses Open-Meteo — also free, no key, no cost.
 - Nothing else calls out to a paid service. There's no LLM wired up (see
   below), so no per-token model costs either.
 
@@ -123,7 +136,7 @@ a plain "NO MODEL — keyword routing" badge rather than pretending
 otherwise. `agent/prompt.md` is a system prompt kept ready for if a real
 model gets wired in later, but nothing loads it today.
 
-## The six tools
+## The eight tools
 
 Every tool returns a short spoken line and a separate structured card —
 never the same text twice. Say "brief me" or "plan my day," or just ask
@@ -135,6 +148,8 @@ a question in your own words:
 4. **brief_me** — calendar for the week, unread count, anything overdue
 5. **remember** — writes one fact to `memory/`, always says exactly what it wrote
 6. **plan_day** — five items max, basketball first, then school by soonest due
+7. **get_time** — the current time, from this computer's clock
+8. **get_weather** — current conditions for `JARVIS_CITY`, via Open-Meteo
 
 ## Guardrails
 
@@ -152,9 +167,10 @@ jarvis/
 ├── agent/
 │   ├── main.py      HTTP server + API (stdlib only)
 │   ├── vault.py     folders → searchable graph
-│   ├── tools.py     the six tools + the model-free router
+│   ├── tools.py     the eight tools + the model-free router
 │   ├── data.py      the only file that touches your real data
 │   ├── voice.py     ElevenLabs speech in and out
+│   ├── weather.py   time/weather — Open-Meteo, free, no key
 │   ├── memory.py    writes to memory/ and nowhere else
 │   └── prompt.md    system prompt, unused until a model is wired in
 ├── ui/              index.html, app.js, graph.js, styles.css, icon.png
