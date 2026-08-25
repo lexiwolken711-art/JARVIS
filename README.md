@@ -57,6 +57,20 @@ JARVIS_DEMO=0
 JARVIS_REAL_DIR=/path/to/your/notes
 ```
 
+### Easiest way to fill in your real vault
+
+You don't have to hand-write markdown files. From `jarvis/data`, run:
+```
+python3 setup_real_vault.py
+```
+It asks plain-English questions (your classes, teachers, coaches,
+teammates) and writes the files for you, then offers to flip
+`JARVIS_DEMO` to `0` in `.env` automatically. It contains no personal
+data itself — everything comes from what you type when you run it — and
+it never touches `data/demo/` or gets committed to GitHub; it only
+writes to your local vault folder. Safe to re-run any time your real
+info changes.
+
 Regenerate the demo fixtures any time with:
 ```
 cd jarvis/data && python3 generate_demo.py
