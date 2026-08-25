@@ -17,6 +17,23 @@ DEMO_DIR = REPO_ROOT / "data" / "demo"
 # DEMO_TODAY used to generate them (data/generate_demo.py imports this).
 DEMO_TODAY = date(2026, 1, 12)
 
+
+def _load_dotenv_into_environ(path: Path) -> None:
+    """.env sets JARVIS_DEMO/JARVIS_REAL_DIR too, not just the voice key —
+    read it into the real process environment so os.environ.get() below
+    actually sees it. setdefault() so a real shell-set env var still wins."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        os.environ.setdefault(k.strip(), v.strip())
+
+
+_load_dotenv_into_environ(REPO_ROOT / ".env")
+
 # Opt in to real data with JARVIS_DEMO=0. Anything else (including unset)
 # stays in demo mode.
 IS_DEMO = os.environ.get("JARVIS_DEMO", "1") != "0"
