@@ -116,6 +116,58 @@ Because anyone on the same WiFi can reach the server while it's running,
 don't run this on shared/public WiFi (school, a coffee shop) without
 knowing that.
 
+## Google Calendar (optional)
+
+Read-only — JARVIS only ever looks at your events, never creates, edits,
+or sends anything. Free (Google doesn't charge for the Calendar API at
+this scale), but it needs a one-time setup on Google's site since only
+Google can hand out the credentials.
+
+### 1. Create the credentials (Google Cloud Console)
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com) and
+   sign in with the same Google account as your calendar.
+2. Create a new project (top bar → project dropdown → **New Project**).
+   Name it anything, e.g. "JARVIS."
+3. In the search bar, search **Google Calendar API** → open it → **Enable**.
+4. Left menu → **APIs & Services** → **OAuth consent screen**.
+   - User type: **External**.
+   - Fill in the app name (anything) and your email where asked.
+   - Under **Test users**, add your own Google email address.
+   - You do not need to submit this for verification — it works for you
+     as a test user indefinitely.
+5. Left menu → **Credentials** → **Create Credentials** → **OAuth client ID**.
+   - Application type: **Desktop app** (not "Web application" — this
+     matters, Desktop app is what lets this work from a plain script).
+   - Name it anything, click **Create**.
+6. A popup shows a **Client ID** and **Client Secret**. Copy both.
+
+### 2. Add them to `.env`
+
+```
+GOOGLE_CLIENT_ID=your-client-id-here
+GOOGLE_CLIENT_SECRET=your-client-secret-here
+```
+
+### 3. Connect it
+
+From `jarvis/data`:
+```
+python3 connect_google_calendar.py
+```
+This opens your browser, you sign in and approve access, and it saves a
+`GOOGLE_REFRESH_TOKEN` into `.env` for you — one-time, you won't need to
+log in again after this.
+
+### 4. Restart
+
+`python3 main.py` — from now on, every time it starts (or you hit
+reindex), it quietly pulls your upcoming events and adds them to the
+vault as `event` notes under `personal/events/`, right alongside anything
+`add_events.py` wrote by hand. Re-syncing cleans up events that were
+removed from the calendar; it never touches anything you added another
+way.
+
 ## What it costs
 
 - **ElevenLabs** (voice in and out) is the only paid API. It has a free
@@ -171,6 +223,7 @@ jarvis/
 │   ├── data.py      the only file that touches your real data
 │   ├── voice.py     ElevenLabs speech in and out
 │   ├── weather.py   time/weather — Open-Meteo, free, no key
+│   ├── google_calendar.py  read-only Google Calendar sync (optional)
 │   ├── memory.py    writes to memory/ and nowhere else
 │   └── prompt.md    system prompt, unused until a model is wired in
 ├── ui/              index.html, app.js, graph.js, styles.css, icon.png

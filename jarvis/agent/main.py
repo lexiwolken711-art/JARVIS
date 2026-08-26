@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import data
+import google_calendar
 import tools
 import vault
 import voice
@@ -37,6 +38,17 @@ def load_identity() -> dict:
 
 
 IDENTITY = load_identity()
+
+
+def sync_google_calendar():
+    """Best-effort — never blocks startup or a reindex on Google being down."""
+    if data.is_demo() or not google_calendar.is_configured() or not google_calendar.is_connected():
+        return
+    try:
+        written = google_calendar.sync_to_vault(data.vault_root())
+        print(f"Google Calendar: synced {len(written)} event(s).")
+    except google_calendar.CalendarError as e:
+        print(f"Google Calendar: {e}")
 
 
 def get_vault():
@@ -135,6 +147,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if route == "/api/reindex":
+            sync_google_calendar()
             v = reload_vault()
             self._send_json({"ok": True, "nodes": len(v.nodes), "edges": len(v.edges)})
             return
@@ -221,6 +234,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    sync_google_calendar()
     v = get_vault()
     mode = "DEMO" if data.is_demo() else "REAL"
     print(f"JARVIS [{mode}] — {len(v.nodes)} notes, {len(v.edges)} links from {v.root}")
@@ -232,6 +246,14 @@ def main():
 
     if not voice.is_configured():
         print("No ELEVENLABS_API_KEY in .env — voice is off, text still works.")
+    if not data.is_demo():
+        if google_calendar.is_connected():
+            pass  # already printed the sync line above
+        elif google_calendar.is_configured():
+            print("Google Calendar: client set up but not connected — run "
+                  "`python connect_google_calendar.py` in jarvis/data.")
+        else:
+            print("Google Calendar: not set up (optional) — see README.")
     if not MODEL_AVAILABLE:
         print("No LLM wired up — routing and every tool answer work off keyword matching, not a model.")
 
