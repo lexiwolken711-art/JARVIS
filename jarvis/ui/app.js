@@ -24,6 +24,7 @@ const TYPE_LABELS = {
   journal: "Journal",
   todo: "Todo",
   email: "Email",
+  event: "Event",
 };
 
 const TOOL_LABELS = {

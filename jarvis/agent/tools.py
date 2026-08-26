@@ -187,7 +187,7 @@ def brief_me(v, today):
     for nd in v.nodes.values():
         date_field = nd.fields.get("date") or nd.fields.get("due")
         d = _parse_date(date_field)
-        if d and 0 <= (d - today).days <= 7 and nd.type in ("game", "practice", "assignment"):
+        if d and 0 <= (d - today).days <= 7 and nd.type in ("game", "practice", "assignment", "event"):
             upcoming.append((d, nd))
     upcoming.sort(key=lambda x: x[0])
 
@@ -234,6 +234,10 @@ def plan_day(v, today):
             d = _parse_date(nd.fields.get("date"))
             if d and 0 <= (d - today).days <= 3:
                 basketball.append((d, nd, "basketball"))
+        elif nd.type == "event" and nd.fields.get("category") == "basketball":
+            d = _parse_date(nd.fields.get("date"))
+            if d and 0 <= (d - today).days <= 3:
+                basketball.append((d, nd, "basketball"))
     basketball.sort(key=lambda x: x[0])
 
     school = []
@@ -246,6 +250,10 @@ def plan_day(v, today):
             d = _parse_date(nd.fields.get("due"))
             if d:
                 school.append((d, nd, "todo"))
+        elif nd.type == "event" and nd.fields.get("category") != "basketball":
+            d = _parse_date(nd.fields.get("date"))
+            if d and 0 <= (d - today).days <= 3:
+                school.append((d, nd, "event"))
     school.sort(key=lambda x: x[0])
 
     ordered = basketball + school
