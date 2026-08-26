@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JARVIS">
+<meta name="theme-color" content="#07080a">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div id="status-banner"></div>
+
+<button id="toggle-left" class="mobile-toggle" style="left:16px" aria-label="Notes">&#9776;</button>
+<button id="toggle-right" class="mobile-toggle" style="right:16px" aria-label="Filters">&#9881;</button>
+<div id="panel-scrim"></div>
+
+<canvas id="graph-canvas"></canvas>
+
+<div id="left-panel" class="panel">
+  <div class="panel-section">
+    <p class="panel-label">Inspector</p>
+    <div id="inspector-empty">Click a node to open it.</div>
+    <div id="inspector-content" style="display:none">
+      <h2 id="inspector-title"></h2>
+      <div id="inspector-type"></div>
+      <div id="inspector-fields"></div>
+      <div id="inspector-body"></div>
+    </div>
+  </div>
+  <div class="panel-section" style="overflow-y:auto">
+    <p class="panel-label">Top Hubs</p>
+    <ul id="hubs-list"></ul>
+  </div>
+</div>
+
+<div id="right-panel" class="panel">
+  <div class="panel-section">
+    <p class="panel-label">Filters</p>
+    <div id="filter-list"></div>
+  </div>
+  <div class="panel-section" id="reactor-wrap">
+    <div id="reactor"><div id="reactor-core"></div></div>
+    <div id="reactor-status">idle</div>
+    <div id="model-badge"></div>
+  </div>
+</div>
+
+<div id="caption"></div>
+<div id="example-prompt"></div>
+
+<div id="bottom-bar" class="panel">
+  <button class="icon-btn" id="mic-btn" title="Talk (Space)">&#127908;</button>
+  <button class="icon-btn" id="mute-btn" title="Mute">&#128263;</button>
+  <div id="level-bars"><span class="bar"></span><span class="bar"></span><span class="bar"></span><span class="bar"></span><span class="bar"></span></div>
+  <input id="ask-input" type="text" placeholder="Ask JARVIS, or search your notes&hellip;" autocomplete="off">
+  <button class="icon-btn" id="brief-btn" title="Brief me">&#128240;</button>
+  <button class="icon-btn" id="plan-btn" title="Plan my day">&#128197;</button>
+  <button class="icon-btn" id="memory-btn" title="Remember">&#129504;</button>
+</div>
+
+<audio id="tts-audio" style="display:none"></audio>
+
+<script src="/graph.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
